@@ -1,0 +1,101 @@
+name: funding-alerts
+
+on:
+  schedule:
+    # Every day at 07:23 UTC. Change the time here; GitHub may start a scheduled run some minutes late.
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the messages in the log instead of posting them (the state file is not changed)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write # commit state/seen.json
+  issues: write   # needed only when FUNDING_OUTPUT is "issue"; remove this line otherwise
+
+concurrency:
+  group: funding-alerts
+  cancel-in-progress: false
+
+jobs:
+  alerts:
+    # The scheduled run is for copies of this template; the template repository itself runs only by hand.
+    if: github.repository != 'foresmedia/funding-alerts' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The branch itself (not a fixed commit), so the state commit can be pushed back to it.
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # The Actions log of a public repository is public. There the run logs counts and record ids,
+      # not the rounds. Anything but a confirmed private repository counts as public.
+      - name: Repository visibility
+        id: repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          private="$EVENT_PRIVATE"
+          if [ -z "$private" ]; then
+            private="$(gh api "repos/$GITHUB_REPOSITORY" --jq .private 2>/dev/null || true)"
+          fi
+          if [ "$private" = "true" ]; then echo "public=false" >> "$GITHUB_OUTPUT"; else echo "public=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Read new rounds and post them
+        env:
+          FUNDINGDATA_API_KEY: ${{ secrets.FUNDINGDATA_API_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
+          FUNDING_REPO_PUBLIC: ${{ steps.repo.outputs.public }}
+          FUNDING_COUNTRY: ${{ vars.FUNDING_COUNTRY }}
+          FUNDING_SECTOR: ${{ vars.FUNDING_SECTOR }}
+          FUNDING_STAGE: ${{ vars.FUNDING_STAGE }}
+          FUNDING_INCLUDE_ESTIMATED: ${{ vars.FUNDING_INCLUDE_ESTIMATED }}
+          FUNDING_MIN_AMOUNT_USD: ${{ vars.FUNDING_MIN_AMOUNT_USD }}
+          FUNDING_OUTPUT: ${{ vars.FUNDING_OUTPUT }}
+          FUNDING_ISSUE_LABEL: ${{ vars.FUNDING_ISSUE_LABEL }}
+          FUNDING_LOOKBACK_DAYS: ${{ vars.FUNDING_LOOKBACK_DAYS }}
+          FUNDING_MAX_RECORDS: ${{ vars.FUNDING_MAX_RECORDS }}
+          FUNDING_MAX_POSTS: ${{ vars.FUNDING_MAX_POSTS }}
+          DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'true' || vars.FUNDING_DRY_RUN }}
+        run: node src/cli.js
+
+      # Also after a failed run step: messages delivered before the failure are in the state file,
+      # and committing it keeps the next run from posting them again.
+      - name: Commit the state file
+        if: ${{ !cancelled() }}
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          [ -f state/seen.json ] || exit 0
+          if ! git symbolic-ref -q HEAD > /dev/null; then
+            echo "::warning::This run started from a tag or a commit, not a branch, so state/seen.json is not committed. Rounds posted by this run can be posted again by the next one. Start manual runs from a branch."
+            exit 0
+          fi
+          git add state/seen.json
+          if git diff --cached --quiet; then
+            echo "state/seen.json unchanged"
+            exit 0
+          fi
+          git commit -m "state: rounds handled $(date -u +%Y-%m-%d)"
+          # Another commit can reach the branch during the run: rebase onto it and push, up to 3 times.
+          for attempt in 1 2 3; do
+            if git pull --rebase && git push; then exit 0; fi
+            git rebase --abort 2> /dev/null || true
+            echo "Pushing state/seen.json failed (attempt $attempt of 3)"
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 5))
+          done
+          echo "::error::Could not push state/seen.json after 3 attempts. The next run can post the same rounds again."
+          exit 1

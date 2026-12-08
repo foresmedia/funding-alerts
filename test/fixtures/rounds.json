@@ -1,0 +1,35 @@
+{
+  "as_of": "2026-12-08T08:00:00.000Z",
+  "total": 4,
+  "nextCursor": null,
+  "rows": [
+    {
+      "id": "i900004", "company": "Example Robotics GmbH", "companyId": "example-robotics", "date": "2026-12-07",
+      "stage": "Series A", "amountUSD": 11614000, "amountNative": 10000000, "currency": "EUR",
+      "leadInvestors": ["Sample Ventures", "Test & Partners"], "geo": "DE", "sector": "Robotics",
+      "citation": { "url": "https://news.example.org/example-robotics-series-a", "publisher": "Example News" },
+      "firstSeenAt": "2026-12-07T09:00:00Z"
+    },
+    {
+      "id": "i900003", "company": "Placeholder Health", "date": "2026-12-06",
+      "stage": null, "stageEstimated": true, "stageEstimate": "Seed", "amountUSD": 2500000, "amountNative": 2500000, "currency": "USD",
+      "leadInvestors": [], "geo": "DE", "sector": "HealthTech",
+      "citation": { "url": "https://www.example.com/placeholder-health", "publisher": null },
+      "firstSeenAt": "2026-12-06T10:00:00Z"
+    },
+    {
+      "id": "i900002", "company": "Demo <Labs> | AI", "date": "2026-12-05",
+      "stage": "Seed", "amountUSD": null, "amountNative": null, "currency": null,
+      "leadInvestors": null, "geo": "DE", "sector": "AI",
+      "citation": { "url": "https://blog.example.net/demo-labs", "publisher": "Example Blog" },
+      "firstSeenAt": "2026-12-05T11:00:00Z"
+    },
+    {
+      "id": "i900001", "company": "Example Robotics", "companyId": "example-robotics", "date": "2026-12-04",
+      "stage": "Series A", "amountUSD": 11614000, "amountNative": 10000000, "currency": "EUR",
+      "leadInvestors": ["Sample Ventures"], "geo": "DE", "sector": "Robotics",
+      "citation": { "url": "https://other.example.org/robotics", "publisher": "Other Outlet" },
+      "firstSeenAt": "2026-12-04T12:00:00Z"
+    }
+  ]
+}
